@@ -83,9 +83,21 @@ img.sheet{max-width:100%;border-radius:12px;border:1px solid var(--border)}
 
 /* ejercicios, rasgueo, oído */
 .tab{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.85rem;line-height:1.35;background:rgba(120,120,128,.1);border-radius:10px;padding:.7rem;overflow-x:auto;margin:.6rem 0;white-space:pre}
-.strum{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:.3rem;margin:1rem 0}
+.strum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.3rem;margin:1rem 0}
 .sstep{display:flex;flex-direction:column;align-items:center;gap:.15rem;padding:.4rem .1rem;border-radius:10px;background:rgba(120,120,128,.08)}
 .sstep.act{background:var(--accent);color:#fff}.sstep.act .muted{color:#fff}
 .sstep .dot{width:8px;height:8px;border-radius:50%;background:rgba(120,120,128,.3)}.sstep .dot.on{background:#ff9500}
 .rbeat{text-align:center;padding:.6rem .8rem;border-radius:12px;background:rgba(120,120,128,.1)}.rbeat.act{background:var(--accent);color:#fff}
 @media(max-width:480px){.sstep .tiny{display:none}}
+
+/* diapasón, afinador, láminas */
+.opt.sel{background:var(--accent);color:#fff}
+.fboard{overflow-x:auto;background:rgba(120,120,128,.05);border-radius:16px;padding:1rem}
+.frow{display:flex;width:max-content}
+.fh{width:54px;text-align:center;font:.7rem ui-monospace,monospace;color:var(--muted,#8a8f98)}
+.fcell{position:relative;width:54px;height:42px;padding:0;display:flex;align-items:center;justify-content:center;cursor:pointer;color:inherit;font:inherit;border-radius:0}
+.fcell i{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);background:rgba(120,120,128,.45)}
+.flab{position:relative;z-index:1;font-size:.68rem;font-weight:700;padding:2px 5px;border-radius:99px}
+.a3row{display:grid;grid-template-columns:110px 56px repeat(5,minmax(0,1fr));gap:6px;align-items:center}
+@media(max-width:560px){.a3row{grid-template-columns:70px 44px repeat(5,minmax(0,1fr));gap:3px;font-size:.78rem}}
+@media print{nav.top,nav.bottom,footer,.noprint,.back,.seg,.title{display:none!important}body{background:#fff}}
