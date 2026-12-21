@@ -80,3 +80,12 @@ input[type=search]{width:100%;font:inherit;padding:.7rem 1rem;border-radius:12px
 footer{margin:2.5rem auto 0;max-width:720px;padding-top:1.2rem;border-top:1px solid var(--border);display:flex;justify-content:space-between;flex-wrap:wrap;gap:.8rem;color:var(--muted);font-size:.85rem}
 footer a{color:var(--muted)}
 img.sheet{max-width:100%;border-radius:12px;border:1px solid var(--border)}
+
+/* ejercicios, rasgueo, oído */
+.tab{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.85rem;line-height:1.35;background:rgba(120,120,128,.1);border-radius:10px;padding:.7rem;overflow-x:auto;margin:.6rem 0;white-space:pre}
+.strum{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:.3rem;margin:1rem 0}
+.sstep{display:flex;flex-direction:column;align-items:center;gap:.15rem;padding:.4rem .1rem;border-radius:10px;background:rgba(120,120,128,.08)}
+.sstep.act{background:var(--accent);color:#fff}.sstep.act .muted{color:#fff}
+.sstep .dot{width:8px;height:8px;border-radius:50%;background:rgba(120,120,128,.3)}.sstep .dot.on{background:#ff9500}
+.rbeat{text-align:center;padding:.6rem .8rem;border-radius:12px;background:rgba(120,120,128,.1)}.rbeat.act{background:var(--accent);color:#fff}
+@media(max-width:480px){.sstep .tiny{display:none}}

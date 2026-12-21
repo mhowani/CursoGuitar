@@ -15,8 +15,12 @@ const STYLES={
  rock:{name:"Rock",ic:"⚡",color:"#af52de",second:"#5856d6",guitars:["electrica"],summary:"Power chords, palm mute, riffs, solos y el sonido con distorsión."}
 };
 const STYLE_ORDER=["fundamentos","clasica","flamenco","pop","blues","rock"];
-const GUITARS={espanola:"Española",acustica:"Acústica",electrica:"Eléctrica"};
-const guitarStyles=g=>STYLE_ORDER.filter(s=>s!=="fundamentos"&&STYLES[s].guitars.includes(g));
+const GT={
+ espanola:{name:"Española",color:"#a0522d",detail:"Cuerdas de nailon y mástil ancho. Se toca con los dedos: clásica y flamenco.",styles:["clasica","flamenco","pop"]},
+ acustica:{name:"Acústica",color:"#ff9500",detail:"Cuerdas de acero y caja grande. Con púa o con dedos: pop, cantautor, folk y blues.",styles:["pop","blues","clasica","rock"]},
+ electrica:{name:"Eléctrica",color:"#ff3b30",detail:"Cuerdas de acero finas y amplificador. Con púa: rock, blues y pop.",styles:["rock","blues","pop"]}};
+const GUITARS=Object.fromEntries(Object.entries(GT).map(([k,v])=>[k,v.name]));
+const guitarStyles=g=>GT[g].styles;
 const LEVELS=[{id:0,name:"Fase 0",hours:12},{id:1,name:"Nivel 1",hours:70},{id:2,name:"Nivel 2",hours:175},{id:3,name:"Nivel 3",hours:300}];
 const LEVEL_ID={cero:0,inicial:1,intermedio:2,avanzado:3};
 const KINDS={teoria:{name:"Lectura y teoría",ic:"👁",color:"#af52de"},tecnica:{name:"Práctica técnica",ic:"🖐",color:"#30b0c7"},repertorio:{name:"Repertorio",ic:"📄",color:"#007aff"}};
@@ -90,6 +94,50 @@ function neckSVG(chord,color="#c86428"){
   return s+"</svg>";
 }
 
+/* ===== Diagramas de ChordLibrary (con dedos y cejilla) ===== */
+function shapeSVG(sh,color="#c86428"){
+  const fr=sh.frets,pos=fr.filter(x=>x>0),mx=pos.length?Math.max(...pos):0,start=mx>4?Math.min(...pos):1;
+  const W=120,H=160,left=start>1?24:12,right=12,top=24,gw=W-left-right,gh=H-top-4,cs=gw/5,rh=gh/5;
+  let s=`<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg"><rect x="${left}" y="${top}" width="${gw}" height="${gh}" rx="4" fill="#a5682a" fill-opacity=".09"/>`;
+  for(let i=0;i<=5;i++){const nut=i===0&&start===1;s+=`<line x1="${left}" x2="${left+gw}" y1="${top+i*rh}" y2="${top+i*rh}" stroke="#000" stroke-opacity="${nut?.75:.25}" stroke-width="${nut?4:1.5}"/>`}
+  for(let k=0;k<6;k++)s+=`<line x1="${left+k*cs}" x2="${left+k*cs}" y1="${top}" y2="${top+gh}" stroke="#000" stroke-opacity=".38" stroke-width="${(6-k)*.32+.7}"/>`;
+  if(start>1)s+=`<text x="${left-6}" y="${top+rh/2+3}" font-size="10" font-weight="700" text-anchor="end" fill="#5d6472">${start}</text>`;
+  if(sh.barre){const idx=fr.map((f,k)=>f===sh.barre?k:-1).filter(k=>k>=0),r=sh.barre-start+1;if(idx.length&&r>=1&&r<=5){const x1=left+Math.min(...idx)*cs,x2=left+Math.max(...idx)*cs;s+=`<rect x="${x1-8}" y="${top+(r-.5)*rh-8}" width="${x2-x1+16}" height="16" rx="8" fill="${color}" fill-opacity=".85"/>`}}
+  fr.forEach((f,k)=>{const x=left+k*cs;if(f===0)s+=`<circle cx="${x}" cy="${top-10}" r="5" fill="none" stroke="#34c759" stroke-width="1.6"/>`;else if(f===null)s+=`<text x="${x}" y="${top-6}" font-size="13" font-weight="700" text-anchor="middle" fill="#5d6472">×</text>`;else{const r=f-start+1;if(r>=1&&r<=5){const y=top+(r-.5)*rh;s+=`<circle cx="${x}" cy="${y}" r="9" fill="${color}"/>`+(sh.fingers[k]?`<text x="${x}" y="${y+3.5}" font-size="10" font-weight="700" text-anchor="middle" fill="#fff">${sh.fingers[k]}</text>`:"")}}});
+  return s+"</svg>";
+}
+function chordFig(name,color){
+  const sh=SHAPES[name];
+  if(sh)return `<button class="chordcard" data-act="hear" data-frets='${JSON.stringify(sh.frets)}' style="padding:.6rem"><b>${esc(sh.name)}</b><span class="tiny muted" style="display:block">${esc(sh.spanish)}</span>${shapeSVG(sh,color)}${sh.barre?`<span class="tiny muted">Cejilla en el traste ${sh.barre}</span>`:""}</button>`;
+  const c=chordByName(name);if(!c)return"";
+  return `<button class="chordcard" data-act="hear" data-frets='${JSON.stringify(c.frets)}' style="padding:.6rem"><b>${esc(c.name)}</b>${neckSVG(c,color)}</button>`;
+}
+
+/* ===== Ejercicios (Exercise.swift): tablatura y reproducción ===== */
+const EXS={};
+const exById=id=>EXERCISES.find(e=>e.id===id);
+function exBars(ex){return ex.notation.split("|").map(b=>b.trim().split(/\s+/).filter(Boolean).map(t=>{const[n,d]=t.split(":");return{d:+d,notes:n==="R"?[]:n.split("+").map(x=>{const[a,b]=x.split(".");return{s:+a,f:+b}})}}))}
+function exTab(ex){
+  const bars=exBars(ex),L="e B G D A E".split(" ");const lines=[0,1,2,3,4,5].map(i=>L[i]+"|");
+  bars.forEach(b=>{b.forEach(ev=>{const w=Math.max(2,Math.min(ev.d,4)+1);for(let i=0;i<6;i++){const n=ev.notes.find(x=>x.s===i+1);let t=n?String(n.f):"";lines[i]+=t+"-".repeat(Math.max(w-t.length,0))}});for(let i=0;i<6;i++)lines[i]+="|"});
+  return lines.join("\n");
+}
+function exCard(id){
+  const ex=exById(id);if(!ex)return"";const st=EXS[id]||(EXS[id]={tempo:ex.tempo,play:false}),n=exBars(ex).length;
+  return `<div class="card" id="ex-${id}"><b>♪ ${esc(ex.title)}</b><p class="small muted">${esc(ex.detail)}</p><div class="tiny muted">${n} compases · tablatura</div>
+  <pre class="tab">${exTab(ex)}</pre>
+  <div class="row" style="gap:.6rem;margin-top:.5rem"><span class="small">Tempo</span><button class="btn" data-act="extempo" data-id="${id}" data-d="-5">−</button><b>${st.tempo} bpm</b><button class="btn" data-act="extempo" data-id="${id}" data-d="5">+</button>
+  <button class="btn pri" data-act="explay" data-id="${id}">${st.play?"■ Parar":"▶ Escuchar"}</button></div></div>`;
+}
+function exStop(id){const st=EXS[id];if(!st)return;clearTimeout(st.to);st.play=false;voices.forEach(o=>{try{o.stop()}catch(e){}});voices=[]}
+function exRefresh(id){const el=$("ex-"+id);if(el)el.outerHTML=exCard(id)}
+function exPlay(id){
+  const ex=exById(id),st=EXS[id];exStop(id);st.play=true;actx();
+  const u=60/st.tempo/4;let t=0;
+  exBars(ex).forEach(b=>b.forEach(ev=>{ev.notes.forEach((n,i)=>pluck(OPEN[6-n.s]+n.f,t*u+i*.03,Math.max(ev.d*u*1.4,.5),.2));t+=ev.d}));
+  st.to=setTimeout(()=>{st.play=false;exRefresh(id)},t*u*1000+300);
+}
+
 /* ===== Rutas ===== */
 const TABS=[["hoy","Hoy","☀️"],["curso","Curso","🎸"],["acordes","Acordes","▦"],["progreso","Progreso","📊"],["ayuda","Ayuda","❔"]];
 let route=["hoy"];
@@ -100,7 +148,7 @@ function renderNav(){
   $("navTop").innerHTML=mk(false);$("navBottom").innerHTML=mk(true);
 }
 function render(){
-  parse();stopTimer();renderNav();stopTuner();
+  parse();stopTimer();renderNav();stopTuner();stopTools();Object.keys(EXS).forEach(exStop);
   const m=$("view");m.className=route[0]==="acordes"?"wide":"";
   const r=route[0];
   m.innerHTML=r==="curso"?vCourse():r==="estilo"?vStyle(route[1]):r==="leccion"?vLesson(route[1]):r==="acordes"?vChords():r==="progreso"?vProgress():r==="ayuda"?vHelp():r==="herramienta"?vTool(route[1]):r==="laminas"?vSheets():vToday();
@@ -126,23 +174,24 @@ function vToday(){
   <div class="tint" style="background:rgba(120,120,128,.12);border-color:rgba(120,120,128,.3)"><b>🎓 Tu nivel</b>
    <div class="seg" style="margin:.6rem 0" id="levelSeg">${LEVELS.map(l=>`<button class="${l.id===S.level?"on":""}" data-act="level" data-v="${l.id}">${l.name}</button>`).join("")}</div>
    <div class="row between" style="margin:.4rem 0"><span>Tu guitarra</span><select id="guitar">${Object.entries(GUITARS).map(([k,n])=>`<option value="${k}" ${k===S.guitar?"selected":""}>${n}</option>`).join("")}</select></div>
+   <p class="small muted" style="margin:0 0 .4rem">${GT[S.guitar].detail}</p>
    <div class="row between"><span>Estilo favorito (fines de semana)</span><select id="fav">${STYLE_ORDER.filter(s=>s!=="fundamentos").map(k=>`<option value="${k}" ${k===S.favorite?"selected":""}>${STYLES[k].name}</option>`).join("")}</select></div>
    ${S.level===0?`<p class="small muted" style="margin-top:.6rem">Estás en la Fase 0: unas 12 horas para conocer tu guitarra, afinar, leer tablatura y tocar tus primeros acordes. Los estilos empiezan en el Nivel 1.</p>`:""}</div></div>`;
 }
 
 /* ===== Curso ===== */
 function vCourse(){
-  const tools=[["afinador","Afinador","Micrófono en tiempo real","🎚","#30b0c7","#007aff"],["diapason","Diapasón","Notas del mástil y juego","🎸","#5856d6","#af52de"]];
+  const tools=[["afinador","Afinador","Micrófono en tiempo real","🎚","#30b0c7","#007aff"],["diapason","Diapasón","Notas del mástil y juego","🎸","#5856d6","#af52de"],["rasgueo","Rasgueo","Patrones rítmicos y BPM","🥁","#ff9500","#ff2d55"],["oido","Oído y ritmo","Entrenamiento interactivo","👂","#34c759","#00c7be"]];
   return `<h1 class="title">Curso</h1><div class="col">
   <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(200px,1fr))">${tools.map(t=>`<a class="tool" href="#/herramienta/${t[0]}" style="background:linear-gradient(135deg,${t[4]},${t[5]})"><span style="font-size:1.6rem">${t[3]}</span><span>${t[1]}<small>${t[2]}</small></span></a>`).join("")}
    <a class="tool" href="#/laminas" style="background:linear-gradient(135deg,#ff2d55,#ff9500)"><span style="font-size:1.6rem">🖨</span><span>Láminas A3<small>Notas del diapasón y póster</small></span></a></div>
   <a class="banner" href="circulo.html" style="background:linear-gradient(90deg,#2e2b40,#6e6e6e)"><span style="font-size:2rem">◎</span><span><b>Círculo de quintas</b><small>Gira el agrupador, mira los acordes en el mástil y practica progresiones.</small></span></a>
-  <div class="grid">${STYLE_ORDER.map(s=>{const ls=lessonsOf(s,null,null,S.guitar),n=ls.filter(l=>S.done[l.id]).length,rec=s!=="fundamentos"&&STYLES[s].guitars.includes(S.guitar);
+  <div class="grid">${STYLE_ORDER.map(s=>{const ls=lessonsOf(s,null,null,S.guitar),n=ls.filter(l=>S.done[l.id]).length,rec=s!=="fundamentos"&&GT[S.guitar].styles.includes(s);
    return `<a class="stile" href="#/estilo/${s}" style="background:${grad(s)}"><div class="row between"><span class="ic">${STYLES[s].ic}</span>${rec?'<span title="Recomendado para tu guitarra">★</span>':""}</div><div><h3>${STYLES[s].name}</h3><div class="small" style="opacity:.9">${n} de ${ls.length} lecciones</div><div class="bar"><i style="width:${ls.length?n/ls.length*100:0}%"></i></div></div></a>`}).join("")}</div></div>`;
 }
 function vStyle(id){
   const st=STYLES[id];if(!st)return"";const all=lessonsOf(id,null,null,S.guitar),next=all.find(l=>!S.done[l.id]),dc=all.filter(l=>S.done[l.id]).length;
-  let h=`<a class="back" href="#/curso">‹ Curso</a><div class="hero" style="background:${grad(id)};margin-bottom:1.2rem"><div class="row between"><span style="font-size:2.4rem">${st.ic}</span><b style="font-size:1.8rem">${dc}/${all.length}</b></div><p style="margin:.4rem 0">${st.summary}</p>${id!=="fundamentos"?`<div class="small" style="font-weight:700">🎸 Guitarra recomendada: ${st.guitars.map(g=>GUITARS[g]).join(", ")}</div>`:""}<div class="bar"><i style="width:${all.length?dc/all.length*100:0}%"></i></div></div>`;
+  let h=`<a class="back" href="#/curso">‹ Curso</a><div class="hero" style="background:${grad(id)};margin-bottom:1.2rem"><div class="row between"><span style="font-size:2.4rem">${st.ic}</span><b style="font-size:1.8rem">${dc}/${all.length}</b></div><p style="margin:.4rem 0">${st.summary}</p>${id!=="fundamentos"?`<div class="small" style="font-weight:700">🎸 Guitarra recomendada: ${Object.keys(GT).filter(g=>GT[g].styles.includes(id)).map(g=>GUITARS[g]).join(", ")}</div>`:""}<div class="bar"><i style="width:${all.length?dc/all.length*100:0}%"></i></div></div>`;
   LEVELS.forEach(lv=>{const ls=lessonsOf(id,lv.id,null,S.guitar);if(!ls.length)return;const d=ls.filter(l=>S.done[l.id]).length;
    h+=`<div class="milestone"><div class="n" style="background:${grad(id)}">${lv.id}</div><div style="flex:1"><div class="row between"><b style="font-size:1.1rem">${lv.name}</b>${d===ls.length?'<span class="small" style="color:#ff9500;font-weight:700">🏆 Completado</span>':`<b class="small" style="color:${st.color}">${d}/${ls.length}</b>`}</div><div class="small muted">Unas ${lv.hours} horas de práctica</div><div class="bar dark"><i style="width:${d/ls.length*100}%;background:${st.color}"></i></div></div></div>`;
    ls.forEach(l=>{const state=S.done[l.id]?"done":l.id===(next&&next.id)?"next":"pending",k=KINDS[l.kind];
@@ -153,14 +202,14 @@ function vStyle(id){
 }
 function vLesson(id){
   const l=lessonById(id);if(!l)return"<p>Lección no encontrada.</p>";const st=STYLES[l.style],ck=S.steps[id]||[],all=ck.length===l.steps.length,done=!!S.done[id];
-  const chords=l.chords.map(chordByName).filter(Boolean);
+  const chords=l.chords;
   return `<a class="back" href="#/estilo/${l.style}">‹ ${st.name}</a><div class="col">
   <div class="hero" style="background:${grad(l.style)}"><div class="small" style="font-weight:700">${KINDS[l.kind].ic} ${st.name} · ${LEVELS[l.level].name} · ${KINDS[l.kind].name}</div><h2 style="margin:.4rem 0">${esc(l.goal)}</h2><div class="small">🕑 Unos ${l.minutes} minutos</div></div>
   <div class="card"><div class="row between"><b>Pasos</b><span class="muted small">${ck.length} de ${l.steps.length}</span></div><div class="bar dark" style="margin-bottom:.4rem"><i style="width:${ck.length/l.steps.length*100}%;background:${all?"#34c759":st.color}"></i></div>
    ${l.steps.map((s,i)=>{const c=ck.includes(i);return `<button class="step ${c?"done":""}" data-act="step" data-lesson="${id}" data-i="${i}"><div class="c" style="background:${c?"#34c759":st.color}">${c?"✓":i+1}</div><span>${esc(s)}</span></button>`}).join("")}
    <p class="small ${all?"":"muted"}" style="${all?"color:#34c759;":""}margin-top:.4rem">${all?"🎉 ¡Todos los pasos hechos! Márcala como completada abajo.":"Toca cada paso cuando lo hayas hecho."}</p></div>
-  ${chords.length?`<div class="card"><b>Acordes de esta lección</b><div class="chords" style="grid-template-columns:repeat(auto-fill,minmax(130px,1fr));margin-top:.6rem">${chords.map(c=>`<button class="chordcard" data-act="hear" data-frets='${JSON.stringify(c.frets)}' style="padding:.6rem"><b>${esc(c.name)}</b>${neckSVG(c,st.color)}</button>`).join("")}</div><p class="small muted">Las líneas verticales son las cuerdas (la 6.ª a la izquierda) y las horizontales, los trastes. Los números son los trastes. Toca cada diagrama para oírlo.</p></div>`:""}
-  ${l.exercise?`<div class="card"><b>Ejercicio de la app</b><p class="small muted">Esta lección tiene un ejercicio con tablatura y sonido en la app (${esc(l.exercise)}). Está disponible en iPhone, iPad y Mac.</p></div>`:""}
+  ${chords.length?`<div class="card"><b>Acordes de esta lección</b><div class="chords" style="grid-template-columns:repeat(auto-fill,minmax(130px,1fr));margin-top:.6rem">${chords.map(c=>chordFig(c,st.color)).join("")}</div><p class="small muted">Las líneas verticales son las cuerdas (la 6.ª a la izquierda) y las horizontales, los trastes. Los números dentro de los puntos son los dedos (1 índice … 4 meñique). Toca cada diagrama para oírlo.</p></div>`:""}
+  ${l.exercise?exCard(l.exercise):""}
   ${l.scores.length?`<div class="card"><b>Partituras gratuitas</b>${l.scores.map(s=>{const q=encodeURIComponent(s.search);return `<div style="padding:.5rem 0"><b>${esc(s.title)}</b><div class="small muted">${esc(s.composer)} · ${esc(s.year)}</div><div class="small">${esc(s.tip)}</div><a class="link" target="_blank" rel="noopener" href="https://imslp.org/index.php?search=${q}&title=Special:Search">IMSLP</a><a class="link" target="_blank" rel="noopener" href="https://musescore.com/sheetmusic?text=${q}&instrument=guitar">MuseScore</a><a class="link" target="_blank" rel="noopener" href="https://www.mutopiaproject.org/cgibin/make-table.cgi?searchingfor=${q}">Mutopia</a></div>`}).join("")}<p class="small muted">IMSLP: PDF para leer o imprimir. MuseScore.com: partituras y tablaturas (filtra por licencia «dominio público»). Mutopia: PDF, MIDI y LilyPond.</p></div>`:""}
   <div class="row"><button class="btn pri" data-act="practice" data-lesson="${id}" data-min="${l.minutes}" data-title="${esc(l.title)}">⏱ Practicar con cronómetro y metrónomo</button><button class="btn" data-act="done" data-lesson="${id}">${done?"↩ Marcar como pendiente":"✔ Marcar como completada"}</button></div></div>`;
 }
@@ -192,13 +241,14 @@ function chordSheet(c){
 
 /* ===== Progreso ===== */
 function vProgress(){
-  const dn=Object.keys(S.done).length,hrs=(totalMinutes()/60).toFixed(1);
+  const gl=LESSONS.filter(l=>fits(l,S.guitar)),dn=gl.filter(l=>S.done[l.id]).length,lv=LEVELS[S.level],hl=hoursInLevel();
   const tile=(ic,col,v,l)=>`<div class="tile" style="background:${rgba(col,.12)}"><div style="font-size:1.4rem">${ic}</div><b>${v}</b><span class="small muted">${l}</span></div>`;
-  const recent=[...S.sessions].sort((a,b)=>b.date-a.date).slice(0,10);
-  return `<h1 class="title">Progreso</h1><div class="col"><div class="tiles">${tile("🔥","#ff9500",streak(),"días seguidos")}${tile("🕑","#007aff",minutesThisWeek(),"min semana")}${tile("✅","#34c759",dn+"/"+LESSONS.length,"lecciones")}</div>
-  <div class="card"><b>Horas totales:</b> ${hrs} h · <b>${LEVELS[S.level].name}:</b> ${hoursInLevel().toFixed(1)} de ${LEVELS[S.level].hours} h<div class="bar dark"><i style="width:${Math.min(100,hoursInLevel()/LEVELS[S.level].hours*100)}%;background:var(--accent)"></i></div></div>
-  <div class="card"><b>Por ruta</b>${STYLE_ORDER.map(s=>{const ls=lessonsOf(s),n=ls.filter(l=>S.done[l.id]).length;return `<div style="margin:.7rem 0"><div class="row between"><span>${STYLES[s].ic} ${STYLES[s].name}</span><span class="small muted">${n}/${ls.length}</span></div><div class="bar dark"><i style="width:${n/ls.length*100}%;background:${STYLES[s].color}"></i></div></div>`}).join("")}</div>
-  <div class="card"><b>Últimas sesiones</b>${recent.length?recent.map(x=>`<div class="row between" style="padding:.35rem 0;border-bottom:1px solid var(--border)"><span>${esc(x.note||"Práctica")}</span><span class="small muted">${new Date(x.date).toLocaleDateString("es-ES")} · ${x.minutes} min</span></div>`).join(""):'<p class="muted small">Aún no has guardado ninguna práctica. Pulsa ▶ en el plan de hoy.</p>'}</div>
+  const recent=S.sessions.map((x,i)=>({x,i})).sort((a,b)=>b.x.date-a.x.date).slice(0,30);
+  const fd=d=>{d=new Date(d);return d.toLocaleDateString("es-ES",{day:"numeric",month:"short"})+", "+d.toLocaleTimeString("es-ES",{hour:"2-digit",minute:"2-digit"})};
+  return `<h1 class="title">Progreso</h1><div class="col"><div class="tiles">${tile("🔥","#ff9500",streak(),"días seguidos")}${tile("🕑","#007aff",(totalMinutes()/60).toFixed(1),"horas totales")}${tile("✅","#34c759",dn+"/"+gl.length,"lecciones")}</div>
+  <div class="card"><b>Nivel: ${lv.name} de ~${lv.hours} h</b><div class="small muted" style="margin:.3rem 0">${hl.toFixed(1)} h en este nivel</div><div class="bar dark"><i style="width:${Math.min(100,hl/lv.hours*100)}%;background:var(--accent)"></i></div>${hl>=lv.hours?`<p class="small" style="color:#34c759;margin-top:.5rem">🎉 Ya has practicado las horas previstas para este nivel. Si te sientes preparado, sube al siguiente en la pestaña Hoy.</p>`:""}</div>
+  <div class="card"><b>Por ruta</b>${STYLE_ORDER.map(s=>{const ls=lessonsOf(s,null,null,S.guitar),n=ls.filter(l=>S.done[l.id]).length;return `<div style="margin:.7rem 0"><div class="row between"><span>${STYLES[s].ic} ${STYLES[s].name}</span><span class="small muted">${n}/${ls.length}</span></div><div class="bar dark"><i style="width:${ls.length?n/ls.length*100:0}%;background:${STYLES[s].color}"></i></div></div>`}).join("")}</div>
+  <div class="card"><b>Últimas sesiones</b>${recent.length?recent.map(({x,i})=>`<div class="row between" style="padding:.35rem 0;border-bottom:1px solid var(--border)"><span>${esc(x.note||"Práctica")}<span class="small muted"> · ${x.minutes} min</span><div class="tiny muted">${fd(x.date)}</div></span><button class="btn" data-act="delsess" data-i="${i}" aria-label="Borrar">🗑</button></div>`).join(""):'<p class="muted small">Todavía no hay sesiones. Empieza desde la pestaña Hoy.</p>'}</div>
   <p class="small muted">Tu progreso se guarda solo en este navegador.</p></div>`;
 }
 
@@ -223,7 +273,7 @@ function vSheets(){
 }
 
 /* ===== Herramientas ===== */
-function vTool(t){return t==="afinador"?vTuner():t==="diapason"?vFret():""}
+function vTool(t){return t==="afinador"?vTuner():t==="diapason"?vFret():t==="rasgueo"?vStrum():t==="oido"?vEar():""}
 const STR=[["E",82.41],["A",110],["D",146.83],["G",196],["B",246.94],["E",329.63]];
 let tun=null;
 function vTuner(){
@@ -281,6 +331,45 @@ function metLoop(){if(!T)return;clearTimeout(T.mt);if(!T.met){T.beat=0;dots();re
 function dots(){const d=$("dots");if(d&&T)d.querySelectorAll("i").forEach((e,i)=>e.className=T.met&&T.beat===i?"on":"")}
 function closeModal(){stopTimer();$("modal").classList.remove("open")}
 
+/* ===== Rasgueo (StrummingPatternsView.swift) ===== */
+const SP=[
+ {id:"pop-4-4-basico",title:"Pop / Folk esencial",tag:"Pop · Acústica",bpm:80,tip:"Mantén la muñeca relajada: el brazo sube y baja constante aunque en algún paso no golpees las cuerdas.",st:"DDUUDUDU",ac:[1,0,0,0,1,0,0,0]},
+ {id:"balada-suave",title:"Balada con respiro",tag:"Pop · Canción",bpm:72,tip:"Deja sonar el golpe inicial del tiempo 1 y entra suave en el «y» del 2.",st:"D.DUDDUU",ac:[1,0,0,0,1,0,0,0]},
+ {id:"percusivo-rock",title:"Rasgueo percutido",tag:"Rock · Pop",bpm:92,tip:"Apaga las cuerdas con el canto de la palma o con los dedos de la mano izquierda justo al bajar.",st:"DUXUDUXU",ac:[1,0,1,0,1,0,1,0]},
+ {id:"rumba-impulso",title:"Impulso rumbero",tag:"Flamenco · Pop",bpm:96,tip:"Combina el golpe hacia abajo y el apagado seco para dar empuje rítmico sin acelerar.",st:"DXUDUDUU",ac:[1,1,0,0,0,1,0,0]}];
+const SL=["1","y","2","y","3","y","4","y"],SG={D:["↓","Abajo"],U:["↑","Arriba"],X:["✕","Apagado"],".":["·","Silencio"]};
+let SPS={i:0,bpm:80,play:false,step:-1,iv:null};
+function stopTools(){if(SPS.iv){clearInterval(SPS.iv);SPS.iv=null}SPS.play=false;SPS.step=-1;if(ER.iv){clearInterval(ER.iv);ER.iv=null}ER.run=false}
+function vStrum(){
+  const p=SP[SPS.i];
+  return `<a class="back" href="#/curso">‹ Curso</a><h1 class="title">Patrones de rasgueo</h1><div class="col">
+  <div class="row" style="overflow-x:auto;flex-wrap:nowrap">${SP.map((x,i)=>`<button class="chip ${i===SPS.i?"on":""}" data-act="spsel" data-i="${i}">${x.title}</button>`).join("")}</div>
+  <div class="card"><div class="row between"><div><b style="font-size:1.2rem">${p.title}</b><div class="small muted">Compás 4/4 · ${p.tag}</div></div><button class="btn pri" data-act="spplay" id="spbtn">${SPS.play?"⏸ Pausar":"▶ Practicar"}</button></div>
+   <div class="strum">${[...p.st].map((c,i)=>`<div class="sstep" id="ss${i}"><span class="small muted">${SL[i]}</span><i class="dot ${p.ac[i]?"on":""}"></i><b style="font-size:1.6rem">${SG[c][0]}</b><span class="tiny muted">${SG[c][1]}</span></div>`).join("")}</div>
+   <p class="small muted">${p.tip}</p></div>
+  <div class="card"><div class="row between"><b>Velocidad</b><b id="spbpm">${SPS.bpm} BPM</b></div><input type="range" id="spslider" min="40" max="160" step="2" value="${SPS.bpm}" style="width:100%"></div>
+  <div class="card row" style="gap:1rem"><span>↓ Abajo</span><span>↑ Arriba</span><span>✕ Apagado</span><span>· Silencio</span></div></div>`;
+}
+function spTick(){SPS.step=(SPS.step+1)%8;const p=SP[SPS.i];document.querySelectorAll(".sstep").forEach((e,i)=>e.classList.toggle("act",i===SPS.step));const c=p.st[SPS.step];
+  if(c==="D")strum([0,2,2,0,0,0],.9);else if(c==="U")[3,4,5].forEach((k,i)=>pluck(OPEN[k],i*.02,.5,.12));else if(c==="X")click(false)}
+function spStart(){clearInterval(SPS.iv);SPS.play=true;SPS.step=-1;actx();spTick();SPS.iv=setInterval(spTick,60000/SPS.bpm/2)}
+function spStop(){clearInterval(SPS.iv);SPS.iv=null;SPS.play=false;SPS.step=-1;document.querySelectorAll(".sstep").forEach(e=>e.classList.remove("act"))}
+
+/* ===== Oído y ritmo (EarAndRhythmGamesView.swift) ===== */
+const EN=[["Do (C4)",261.63],["Re (D4)",293.66],["Mi (E4)",329.63],["Sol (G4)",392],["La (A4)",440]];
+const ER={tab:"ear",score:0,streak:0,fb:"Escucha la nota y elige cuál es.",target:null,rs:0,rst:0,rfb:"Pulsa «Golpear» solo en los pulsos marcados.",pat:null,beat:0,run:false,iv:null};
+function newPat(){let p=[0,1,2,3].map(()=>Math.random()<.5);if(!p.some(x=>x))p[0]=true;ER.pat=p;ER.beat=0}
+function tone(f){const a=actx();if(!a)return;const t=a.currentTime,o=a.createOscillator(),g=a.createGain();o.type="sine";o.frequency.value=f;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.3,t+.02);g.gain.exponentialRampToValueAtTime(.001,t+.55);o.connect(g);g.connect(a.destination);o.start(t);o.stop(t+.6)}
+function vEar(){
+  if(!ER.pat)newPat();
+  const seg=`<div class="seg" style="margin-bottom:1rem"><button class="${ER.tab==="ear"?"on":""}" data-act="ertab" data-v="ear">Oído</button><button class="${ER.tab==="rhythm"?"on":""}" data-act="ertab" data-v="rhythm">Ritmo</button></div>`;
+  const body=ER.tab==="ear"?`<div class="row" style="gap:1.2rem"><b>✅ Aciertos: ${ER.score}</b><b>🔥 Racha: ${ER.streak}</b></div><div class="card"><b>Reconocimiento de nota</b><div style="margin:.7rem 0"><button class="btn pri" data-act="erplay">🔊 Escuchar nota</button></div><p>${ER.fb}</p><div class="row">${EN.map((n,i)=>`<button class="btn" data-act="eranswer" data-i="${i}">${n[0]}</button>`).join("")}</div></div>`
+  :`<div class="row" style="gap:1.2rem"><b>🎵 Puntos: ${ER.rs}</b><b>🔥 Racha: ${ER.rst}</b><button class="btn" data-act="ernew">Nuevo compás</button></div><div class="card"><div class="row" style="justify-content:space-around">${ER.pat.map((h,i)=>`<div class="rbeat ${i===ER.beat&&ER.run?"act":""}" id="rb${i}"><span class="small">Pulso ${i+1}</span><div style="font-size:1.6rem">${h?"👆":"◌"}</div></div>`).join("")}</div><p id="rfb">${ER.rfb}</p>
+   <div class="row"><button class="btn pri" data-act="erstart">${ER.run?"■ Detener pulso":"▶ Iniciar pulso (75 BPM)"}</button><button class="btn" data-act="ertap" ${ER.run?"":"disabled"}>👆 Golpear</button></div></div>`;
+  return `<a class="back" href="#/curso">‹ Curso</a><h1 class="title">Oído y ritmo</h1><div class="col">${seg}${body}</div>`;
+}
+function erRedraw(){const v=$("view");if(v)v.innerHTML=vEar()}
+
 /* ===== Eventos ===== */
 document.addEventListener("click",e=>{
   const b=e.target.closest("[data-act]");if(!b){if(e.target.id==="modal")closeModal();return}
@@ -301,10 +390,22 @@ document.addEventListener("click",e=>{
   else if(a==="refstr"){const f=STR[+b.dataset.i][1];pluck(Math.round(69+12*Math.log2(f/440)),0,1.5,.3)}
   else if(a==="fans"){if(FG.done)return;FG.done=true;FG.total++;const right=NOTE_N[(OPEN[FG.s]+FG.f)%12];if(b.dataset.v===right){FG.ok++;b.classList.add("ok");$("fmsg").textContent="✓ ¡Correcto!"}else{b.classList.add("bad");document.querySelectorAll(".opt").forEach(o=>{if(o.dataset.v===right)o.classList.add("ok")});$("fmsg").textContent="✗ Era "+right}pluck(OPEN[FG.s]+FG.f,0,1,.3);$("fscore").textContent=`Aciertos ${FG.ok}/${FG.total}`}
   else if(a==="fnext")newFret();
+  else if(a==="delsess"){S.sessions.splice(+b.dataset.i,1);save();render()}
+  else if(a==="extempo"){const st=EXS[b.dataset.id];st.tempo=Math.min(160,Math.max(40,st.tempo+ +b.dataset.d));const w=st.play;exStop(b.dataset.id);exRefresh(b.dataset.id);if(w){exPlay(b.dataset.id);exRefresh(b.dataset.id)}}
+  else if(a==="explay"){const id=b.dataset.id,st=EXS[id];if(st.play){exStop(id)}else exPlay(id);exRefresh(id)}
+  else if(a==="spsel"){const w=SPS.play;spStop();SPS.i=+b.dataset.i;SPS.bpm=SP[SPS.i].bpm;$("view").innerHTML=vStrum();if(w)spStart(),$("spbtn").textContent="⏸ Pausar"}
+  else if(a==="spplay"){if(SPS.play){spStop();b.textContent="▶ Practicar"}else{spStart();b.textContent="⏸ Pausar"}}
+  else if(a==="ertab"){stopTools();ER.tab=b.dataset.v;erRedraw()}
+  else if(a==="erplay"){ER.target=Math.floor(Math.random()*EN.length);tone(EN[ER.target][1])}
+  else if(a==="eranswer"){if(ER.target===null){ER.fb="Primero pulsa «Escuchar nota».";erRedraw();return}const i=+b.dataset.i;if(i===ER.target){ER.score++;ER.streak++;ER.fb="¡Correcto! Era "+EN[i][0]+"."}else{ER.streak=0;ER.fb="Esa era "+EN[ER.target][0]+". Vuelve a escuchar y prueba otra."}ER.target=null;erRedraw()}
+  else if(a==="ernew"){newPat();erRedraw()}
+  else if(a==="erstart"){if(ER.run){stopTools();ER.beat=0}else{ER.run=true;ER.beat=0;click(true);ER.iv=setInterval(()=>{ER.beat=(ER.beat+1)%4;click(ER.beat===0);document.querySelectorAll(".rbeat").forEach((e,i)=>e.classList.toggle("act",i===ER.beat))},800)}erRedraw()}
+  else if(a==="ertap"){if(!ER.run)return;if(ER.pat[ER.beat]){ER.rs++;ER.rst++;ER.rfb="¡Bien! Golpeaste en el pulso "+(ER.beat+1)+"."}else{ER.rst=0;ER.rfb="El pulso "+(ER.beat+1)+" era de espera."}erRedraw()}
 });
 document.addEventListener("input",e=>{
   const t=e.target;
   if(t.id==="minutes"){S.minutes=+t.value;save();$("minv").textContent=S.minutes;$("weeks").textContent=Planner.weeksLeft()}
+  else if(t.id==="spslider"){SPS.bpm=+t.value;$("spbpm").textContent=SPS.bpm+" BPM";if(SPS.play){clearInterval(SPS.iv);SPS.iv=setInterval(spTick,60000/SPS.bpm/2)}}
   else if(t.id==="cq"){CF.q=t.value;$("clist").innerHTML=chordList()}
   else if(t.id==="bpm"&&T){T.bpm=+t.value;$("bpmv").textContent=T.bpm+" bpm"}
   else if(t.id==="met"&&T){T.met=t.checked;T.beat=0;metLoop()}
